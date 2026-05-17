@@ -63,4 +63,11 @@ export const ameliorationApi = {
   getAmeliorations: (etudiantId) => api.get(`/ameliorations/${etudiantId}`),
 };
 
+export const communityApi = {
+  getAll: (currentEtudiantId) => api.get('/community', { params: { currentEtudiantId } }),
+  createPost: (data) => api.post('/community', data),
+  toggleLike: (postId, currentEtudiantId) => api.post(`/community/${postId}/like`, null, { params: { currentEtudiantId } }),
+  addComment: (postId, data) => api.post(`/community/${postId}/comment`, data),
+};
+
 export default api;

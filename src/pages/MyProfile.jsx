@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { authApi } from '../services/api';
 
 const MyProfile = () => {
   const { user } = useAuth();
@@ -10,22 +11,88 @@ const MyProfile = () => {
   
   // Local state for profile info
   const [profileData, setProfileData] = useState({
-    name: user?.displayName || 'Adventurer',
-    topic: 'Software Engineering',
-    bio: 'Dedicated learner exploring the cutting edge of technology.',
+    name: user?.displayName || 'Étudiant',
+    topic: 'Chargement...',
+    bio: 'Chargement...',
     email: user?.email || '',
-    xp: 6800,
-    level: 8
+    xp: 0,
+    level: 1
   });
 
-  useEffect(() => {
-    // Load specialization from localStorage if exists
-    if (user) {
-      const stored = localStorage.getItem(`user_path_${user.uid}`);
-      if (stored) {
-        const data = JSON.parse(stored);
-        setProfileData(prev => ({ ...prev, topic: data.topic }));
+  const getNumericUserId = () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        const realId = payload.userId || payload.id || (!isNaN(parseInt(payload.sub)) ? parseInt(payload.sub) : null);
+        if (realId) return realId;
       }
+    } catch (e) {}
+
+    if (user) {
+      const uniqueKey = user.uid || user.email;
+      if (uniqueKey) {
+        let hash = 0;
+        for (let i = 0; i < uniqueKey.length; i++) {
+          const char = uniqueKey.charCodeAt(i);
+          hash = (hash << 5) - hash + char;
+          hash = hash & hash;
+        }
+        return Math.abs(hash) || 1;
+      }
+    }
+    return 1;
+  };
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        const userId = getNumericUserId();
+        const lbRes = await authApi.getLeaderboard();
+        let xp = 0;
+        let level = '1';
+        let topic = 'Spécialisation non définie';
+
+        if (lbRes.data) {
+          const student = lbRes.data.find(s => s.id === userId);
+          if (student) {
+            xp = student.xp || 0;
+            topic = student.domaineNom || 'Développeur';
+            // Compute dynamic level based on XP thresholds
+            if (xp >= 1000) level = '5';
+            else if (xp >= 600) level = '4';
+            else if (xp >= 300) level = '3';
+            else if (xp >= 100) level = '2';
+            else level = '1';
+          }
+        }
+        
+        let bio = 'Apprenti passionné explorant les technologies numériques.';
+        if (user) {
+          const stored = localStorage.getItem(`user_path_${user.uid}`);
+          if (stored) {
+            const data = JSON.parse(stored);
+            if (data.topic) topic = data.topic;
+            if (data.bio) bio = data.bio;
+          }
+        }
+
+        setProfileData(prev => ({
+          ...prev,
+          name: user?.displayName || prev.name,
+          email: user?.email || prev.email,
+          xp,
+          level,
+          topic,
+          bio
+        }));
+      } catch (err) {
+        console.error('Failed to load dynamic profile:', err);
+      }
+    };
+
+    if (user) {
+      loadProfile();
     }
   }, [user]);
 
@@ -35,7 +102,7 @@ const MyProfile = () => {
     // Simulate save success
     if (user) {
       const current = JSON.parse(localStorage.getItem(`user_path_${user.uid}`) || '{}');
-      localStorage.setItem(`user_path_${user.uid}`, JSON.stringify({ ...current, topic: profileData.topic }));
+      localStorage.setItem(`user_path_${user.uid}`, JSON.stringify({ ...current, topic: profileData.topic, bio: profileData.bio }));
     }
   };
 
@@ -49,10 +116,10 @@ const MyProfile = () => {
       >
         <div className="space-y-md">
           <div className="inline-block bg-primary text-on-primary px-4 py-1 hard-shadow text-xs uppercase font-bold tracking-widest">
-            Personal Space
+            Espace Personnel
           </div>
           <h1 className="text-display-lg uppercase italic leading-tight">
-            My <span className="text-primary">Profile</span>
+            Mon <span className="text-primary">Profil</span>
           </h1>
         </div>
         <button 
@@ -61,7 +128,7 @@ const MyProfile = () => {
             isEditing ? 'bg-secondary text-on-primary' : 'bg-on-surface text-surface'
           }`}
         >
-          {isEditing ? 'Save Changes' : 'Edit Profile'}
+          {isEditing ? 'Enregistrer' : 'Modifier le profil'}
         </button>
       </motion.header>
 
@@ -81,7 +148,7 @@ const MyProfile = () => {
             
             <div className="w-full space-y-md border-t-2 border-outline-variant pt-xl">
               <div className="flex justify-between font-bold">
-                <span className="opacity-60 text-xs uppercase">Level</span>
+                <span className="opacity-60 text-xs uppercase">Niveau</span>
                 <span>{profileData.level}</span>
               </div>
               <div className="flex justify-between font-bold">
@@ -101,7 +168,7 @@ const MyProfile = () => {
           <div className="bg-surface border-4 border-on-surface p-xl hard-shadow space-y-xxl">
             <div className="grid grid-cols-1 gap-xl">
               <div className="space-y-sm">
-                <label className="text-xs uppercase font-black tracking-widest text-primary">Full Name</label>
+                <label className="text-xs uppercase font-black tracking-widest text-primary">Nom Complet</label>
                 {isEditing ? (
                   <input 
                     type="text" 
@@ -115,22 +182,22 @@ const MyProfile = () => {
               </div>
 
               <div className="space-y-sm">
-                <label className="text-xs uppercase font-black tracking-widest text-primary">Email Address</label>
+                <label className="text-xs uppercase font-black tracking-widest text-primary">Adresse Email</label>
                 <p className="text-xl font-bold opacity-50 cursor-not-allowed">{profileData.email}</p>
               </div>
 
               <div className="space-y-sm">
-                <label className="text-xs uppercase font-black tracking-widest text-primary">Current Specialization</label>
+                <label className="text-xs uppercase font-black tracking-widest text-primary">Spécialisation Actuelle</label>
                 {isEditing ? (
                   <select 
                     value={profileData.topic}
                     onChange={(e) => setProfileData({...profileData, topic: e.target.value})}
                     className="w-full bg-surface-variant border-2 border-on-surface p-md font-bold focus:outline-none focus:border-primary"
                   >
-                    <option>Frontend Development</option>
-                    <option>Backend Development</option>
-                    <option>AI & Data Science</option>
-                    <option>Software Engineering</option>
+                    <option>Développement Frontend</option>
+                    <option>Développement Backend</option>
+                    <option>IA & Data Science</option>
+                    <option>Génie Logiciel</option>
                   </select>
                 ) : (
                   <p className="text-xl font-bold">{profileData.topic}</p>
@@ -138,7 +205,7 @@ const MyProfile = () => {
               </div>
 
               <div className="space-y-sm">
-                <label className="text-xs uppercase font-black tracking-widest text-primary">Personal Bio</label>
+                <label className="text-xs uppercase font-black tracking-widest text-primary">Biographie Personnelle</label>
                 {isEditing ? (
                   <textarea 
                     value={profileData.bio}
@@ -154,10 +221,10 @@ const MyProfile = () => {
           
           {/* Danger Zone */}
           <div className="bg-red-500/10 border-4 border-red-500 p-xl hard-shadow space-y-md">
-            <h3 className="text-red-500 font-bold uppercase tracking-widest">Danger Zone</h3>
-            <p className="text-sm">Deleting your account will remove all progress, XP, and certificates permanently.</p>
+            <h3 className="text-red-500 font-bold uppercase tracking-widest">Zone de Danger</h3>
+            <p className="text-sm">La suppression de votre compte effacera définitivement toute votre progression, vos XP et vos certificats.</p>
             <button className="bg-red-500 text-white px-6 py-2 font-bold uppercase text-xs hard-shadow hover:bg-red-600 transition-colors">
-              Delete Account
+              Supprimer le compte
             </button>
           </div>
         </motion.div>

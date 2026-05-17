@@ -100,7 +100,7 @@ const Progress = () => {
             });
           });
 
-          // Fetch global rank dynamically from the leaderboard
+          // Fetch global rank and true XP dynamically from the leaderboard
           let calculatedRank = '#1';
           try {
             const lbResponse = await authApi.getLeaderboard();
@@ -108,6 +108,8 @@ const Progress = () => {
               const myIndex = lbResponse.data.findIndex(s => s.id === etudiantId);
               if (myIndex !== -1) {
                 calculatedRank = `#${myIndex + 1}`;
+                // Override manually calculated roadmap XP with the true Database XP (which includes Community XP)
+                calculatedXp = lbResponse.data[myIndex].xp || calculatedXp;
               }
             }
           } catch (lbErr) {

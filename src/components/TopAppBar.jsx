@@ -93,15 +93,7 @@ const TopAppBar = () => {
           </span>
         </Link>
         
-        {/* TOP NAV LINKS */}
-        <nav className="hidden lg:flex items-center gap-lg ml-8">
-          <Link className="font-label-md uppercase tracking-widest font-black text-on-surface hover:text-primary transition-colors hover:-translate-y-1 transform" to="/">
-            Workspace
-          </Link>
-          <Link className="font-label-md uppercase tracking-widest font-black text-on-surface hover:text-primary transition-colors hover:-translate-y-1 transform" to="/learning">
-            Badges
-          </Link>
-        </nav>
+        {/* TOP NAV LINKS REMOVED (ACCESSIBLE VIA SIDE NAV BAR) */}
       </div>
 
       <div className="flex items-center gap-md">

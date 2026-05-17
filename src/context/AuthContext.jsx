@@ -11,6 +11,19 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
+        // Enforce parsing backend token even if Firebase user is present
+        // to display exact first name & last name synchronized from database session
+        const token = localStorage.getItem('auth_token');
+        if (token) {
+          try {
+            const payload = JSON.parse(atob(token.split('.')[1]));
+            currentUser.dbId = payload.userId || payload.id;
+            // Only overwrite if Firebase didn't provide a displayName
+            if (!currentUser.displayName && payload.prenom && payload.nom) {
+              currentUser.displayName = `${payload.prenom} ${payload.nom}`;
+            }
+          } catch (e) {}
+        }
         setUser(currentUser);
       } else {
         // Check for backend token if Firebase user is absent

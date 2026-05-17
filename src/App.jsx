@@ -12,6 +12,7 @@ import UserProfile from './pages/UserProfile';
 import MyProfile from './pages/MyProfile';
 import MyLearnings from './pages/MyLearnings';
 import AIChatbot from './components/AIChatbot';
+import Community from './pages/Community';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -101,6 +102,16 @@ function AppContent() {
             <ProtectedRoute>
               <Layout>
                 <MyProfile />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/community"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <Community />
               </Layout>
             </ProtectedRoute>
           }

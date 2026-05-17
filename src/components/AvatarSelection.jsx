@@ -60,8 +60,8 @@ const AvatarSelection = ({ isOpen, onClose }) => {
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.2 }}
               >
-                <h2 className="font-display-md text-display-md mb-2 text-on-surface">Welcome to the community!</h2>
-                <p className="text-on-surface-variant font-body-lg mb-8">Choose an avatar to personalize your profile, or skip for now.</p>
+                <h2 className="font-display-md text-display-md mb-2 text-on-surface">Bienvenue dans la communauté !</h2>
+                <p className="text-on-surface-variant font-body-lg mb-8">Choisis un avatar pour personnaliser ton profil, ou passe pour le moment.</p>
               </motion.div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 mb-10">
@@ -95,7 +95,7 @@ const AvatarSelection = ({ isOpen, onClose }) => {
                   onClick={handleSkip}
                   className="px-8 py-3 text-on-surface-variant font-label-lg hover:text-on-surface transition-colors"
                 >
-                  Skip for now
+                  Passer pour le moment
                 </button>
               </div>
             </div>

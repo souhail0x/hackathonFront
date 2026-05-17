@@ -94,11 +94,11 @@ const Roadmap = ({ topic, level, onSelectCourse, currentStepIdx, prevStepIdx, ba
 
   // Mascot messages
   const mascotMessages = [
-    "Phase 1 is the base! Let's get these foundations solid.",
-    "Great work! You've unlocked the Core Mastery phase.",
-    "You're an architect now! Welcome to Phase 3.",
-    "Almost at the finish line! Let's build that capstone.",
-    "Learning is a journey, and you're winning!"
+    "La Phase 1 est la base ! Solidifions ces fondations.",
+    "Excellent travail ! Tu as débloqué la phase de Maîtrise.",
+    "Tu es un architecte maintenant ! Bienvenue dans la Phase 3.",
+    "Presque à la ligne d'arrivée ! Construisons ce projet final.",
+    "L'apprentissage est un voyage, et tu es en train de le gagner !"
   ];
 
   return (
