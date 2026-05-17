@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== LIGHT THEME (default) ===== */
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --on-background: #0f172a;
+  --surface: #ffffff;
+  --on-surface: #0f172a;
+  --surface-variant: #f8fafc;
+  --on-surface-variant: #64748b;
+  --surface-container: #f1f5f9;
+  --surface-container-high: #e2e8f0;
+  --primary: #0ea5e9;
+  --on-primary: #ffffff;
+  --secondary: #0284c7;
+  --outline: #e2e8f0;
+  --outline-variant: #f1f5f9;
+  --hard-shadow-color: rgba(15, 23, 42, 0.08);
+  --accent-glow: rgba(14, 165, 233, 0.05);
+}
+
+/* ===== DARK THEME ===== */
+html.dark,
+body.dark,
+.dark {
+  color-scheme: dark;
+  --background: #020617;
+  --on-background: #f1f5f9;
+  --surface: #0f172a;
+  --on-surface: #f1f5f9;
+  --surface-variant: #1e293b;
+  --on-surface-variant: #94a3b8;
+  --surface-container: #0f172a;
+  --surface-container-high: #1e293b;
+  --primary: #38bdf8;
+  --on-primary: #082f49;
+  --secondary: #0ea5e9;
+  --outline: #1e293b;
+  --outline-variant: #334155;
+  --hard-shadow-color: rgba(0, 0, 0, 0.5);
+  --accent-glow: rgba(56, 189, 248, 0.15);
+}
+
+/* ===== BASE STYLES ===== */
+body {
+  font-family: 'Hanken Grotesk', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--background);
+  color: var(--on-surface);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+@layer components {
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+  
+  .hard-shadow {
+    box-shadow: 4px 4px 0px 0px var(--hard-shadow-color);
+  }
+  
+  .custom-scrollbar {
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* IE and Edge */
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar {
+    display: none; /* Chrome, Safari and Opera */
+  }
+}
