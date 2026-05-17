@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import api, { aiApi, authApi, domainApi } from '../services/api';
+import api, { aiApi, authApi, domainApi, roadmapApi, coursApi, quizApi } from '../services/api';
 import robotVideo from '../assets/video/robot_final.mp4';
 import lightMascotVideo from '../assets/video/light_mascot.mp4';
 import TransparentVideo from '../components/TransparentVideo';
@@ -23,16 +23,47 @@ const Dashboard = () => {
     const saved = localStorage.getItem(`user_path_${user?.uid}`);
     return saved ? JSON.parse(saved) : null;
   });
-  const [currentStepIdx, setCurrentStepIdx] = useState(1); // Track learning progress
+  const [currentStepIdx, setCurrentStepIdx] = useState(0); // Track learning progress
   const [prevStepIdx, setPrevStepIdx] = useState(null);
-  const [isResultOpen, setIsResultOpen] = useState(false);
   const [resultData, setResultData] = useState({ level: '', score: '' });
+  const [isResultOpen, setIsResultOpen] = useState(false);
+  // Course Quiz validation states
+  const [courseQuizId, setCourseQuizId] = useState(null);
+  const [courseQuizQuestions, setCourseQuizQuestions] = useState([]);
+  const [isCourseQuizOpen, setIsCourseQuizOpen] = useState(false);
+  const [isCourseQuizResultOpen, setIsCourseQuizResultOpen] = useState(false);
+  const [courseQuizResult, setCourseQuizResult] = useState(null);
+  const [isCourseQuizLoading, setIsCourseQuizLoading] = useState(false);
 
   // Chat integration state
   const [messages, setMessages] = useState([]);
+  const [courseMessages, setCourseMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const chatEndRef = useRef(null);
+  const sidebarChatEndRef = useRef(null);
   const hasInitializedChat = useRef(false);
+
+  useEffect(() => {
+    setCourseMessages([]);
+  }, [selectedCourse]);
+
+  const renderSidebarMessage = (text) => {
+    if (!text) return '';
+    const regex = /(\*\*.*?\*\*|\*.*?\*|`.*?`)/g;
+    const parts = text.split(regex);
+    return parts.map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={i} className="font-bold text-primary italic">{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('*') && part.endsWith('*')) {
+        return <em key={i} className="italic">{part.slice(1, -1)}</em>;
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return <code key={i} className="font-mono bg-primary/10 text-primary px-1 border border-primary/20 text-xs rounded">{part.slice(1, -1)}</code>;
+      }
+      return part;
+    });
+  };
 
   const getNumericUserId = () => {
     // 1. Prioritize reading the real database userId from the JWT auth token first
@@ -62,9 +93,55 @@ const Dashboard = () => {
     return 1; // Fallback for hackathon
   };
 
+  const getStartingStepIndex = (levelStr, phasesList) => {
+    if (!levelStr) return 0;
+    const level = levelStr.toUpperCase();
+    
+    if (level === 'DEBUTANT' || level === 'BEGINNER') {
+      return 0;
+    }
+    
+    if (level === 'INTERMEDIAIRE' || level === 'INTERMEDIATE') {
+      if (phasesList && phasesList.length > 0) {
+        return (phasesList[0].cours || []).length;
+      }
+      return 4;
+    }
+    
+    if (level === 'AVANCE' || level === 'ADVANCED' || level === 'EXPERT') {
+      if (phasesList && phasesList.length > 1) {
+        return (phasesList[0].cours || []).length + (phasesList[1].cours || []).length;
+      }
+      return 8;
+    }
+    
+    return 0;
+  };
+
+  const calculateCurrentStepIdx = (levelStr, phasesList) => {
+    if (!phasesList || phasesList.length === 0) return 0;
+    
+    const startingIdx = getStartingStepIndex(levelStr, phasesList);
+    const allBackendCourses = phasesList.flatMap(p => p.cours || []);
+    
+    // Trouver le premier cours non réussi (note < 70%) à partir de l'index de départ
+    for (let i = startingIdx; i < allBackendCourses.length; i++) {
+      const c = allBackendCourses[i];
+      if (c.noteCours === undefined || c.noteCours === null || c.noteCours < 70.0) {
+        return i;
+      }
+    }
+    
+    return allBackendCourses.length;
+  };
+
   const sendMessageToAI = async (userText, visible = true) => {
     if (visible) {
-      setMessages(prev => [...prev, { role: 'user', content: userText }]);
+      const newUserMsg = { role: 'user', content: userText };
+      setMessages(prev => [...prev, newUserMsg]);
+      if (selectedCourse) {
+        setCourseMessages(prev => [...prev, newUserMsg]);
+      }
     }
     setIsLoading(true);
 
@@ -107,7 +184,7 @@ const Dashboard = () => {
         }
       }
 
-      setMessages(prev => [...prev, {
+      const newAssistantMsg = {
         role: 'assistant',
         content: data.message,
         type: data.type,
@@ -115,7 +192,11 @@ const Dashboard = () => {
         score: data.score,
         niveau: data.niveau,
         roadmap: data.roadmap
-      }]);
+      };
+      setMessages(prev => [...prev, newAssistantMsg]);
+      if (selectedCourse) {
+        setCourseMessages(prev => [...prev, newAssistantMsg]);
+      }
 
       if (data.type === 'QUIZ' && data.questions) {
         setTimeout(() => {
@@ -184,21 +265,56 @@ const Dashboard = () => {
 
 
 
-        setTimeout(() => {
-          const newRoadmapData = {
-            topic: cleanTopic,
-            level: data.niveau?.toLowerCase() || 'beginner',
-            roadmap: data.roadmap
-          };
+        setTimeout(async () => {
+          try {
+            const etudiantId = getNumericUserId();
+            const response = await roadmapApi.getFull(etudiantId);
+            if (response.data) {
+              setRoadmapData(response.data);
+              localStorage.setItem(`user_path_${user?.uid}`, JSON.stringify(response.data));
+              
+              // Calculate starting step index based on AI level
+              const level = response.data.etudiant?.niveau || response.data.level || 'DEBUTANT';
+              const activeStep = calculateCurrentStepIdx(level, response.data.phases);
+              setCurrentStepIdx(activeStep);
+            } else {
+              const newRoadmapData = {
+                topic: cleanTopic,
+                level: data.niveau?.toLowerCase() || 'beginner',
+                roadmap: data.roadmap
+              };
+              setRoadmapData(newRoadmapData);
+              localStorage.setItem(`user_path_${user?.uid}`, JSON.stringify(newRoadmapData));
+              
+              const level = data.niveau || 'DEBUTANT';
+              const startingIdx = getStartingStepIndex(level, data.roadmap ? data.roadmap.map(p => ({ cours: p.cours })) : []);
+              setCurrentStepIdx(startingIdx);
+            }
+          } catch (fetchErr) {
+            console.warn("Could not fetch full roadmap after QCM, falling back to raw data:", fetchErr);
+            const newRoadmapData = {
+              topic: cleanTopic,
+              level: data.niveau?.toLowerCase() || 'beginner',
+              roadmap: data.roadmap
+            };
+            setRoadmapData(newRoadmapData);
+            localStorage.setItem(`user_path_${user?.uid}`, JSON.stringify(newRoadmapData));
+            
+            const level = data.niveau || 'DEBUTANT';
+            const startingIdx = getStartingStepIndex(level, data.roadmap ? data.roadmap.map(p => ({ cours: p.cours })) : []);
+            setCurrentStepIdx(startingIdx);
+          }
           localStorage.setItem(`onboarding_completed_${user?.uid}`, 'true');
-          localStorage.setItem(`user_path_${user?.uid}`, JSON.stringify(newRoadmapData));
-          setRoadmapData(newRoadmapData);
           setIsResultOpen(false);
         }, 6000);
       }
     } catch (err) {
       console.error(err);
-      setMessages(prev => [...prev, { role: 'assistant', content: "Désolé, j'ai rencontré une erreur technique." }]);
+      const errMsg = { role: 'assistant', content: "Désolé, j'ai rencontré une erreur technique." };
+      setMessages(prev => [...prev, errMsg]);
+      if (selectedCourse) {
+        setCourseMessages(prev => [...prev, errMsg]);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -207,6 +323,10 @@ const Dashboard = () => {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    sidebarChatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, courseMessages, isLoading]);
 
   useEffect(() => {
     const fetchHistory = async () => {
@@ -258,14 +378,187 @@ const Dashboard = () => {
     }
   }, [user]);
 
-  const handleCompleteCourse = () => {
-    setSelectedCourse(null); // Go back to roadmap first
+  // Load real roadmap from backend on startup or when user connects
+  useEffect(() => {
+    const loadBackendRoadmap = async () => {
+      if (!user) return;
+      try {
+        const etudiantId = getNumericUserId();
+        const response = await roadmapApi.getFull(etudiantId);
+        if (response.data) {
+          console.log("Roadmap loaded from backend:", response.data);
+          setRoadmapData(response.data);
+          
+          // Determine completed steps based on validated courses/phases (score must be >= 70% as requested)
+          const level = response.data.etudiant?.niveau || response.data.level || 'DEBUTANT';
+          const activeStep = calculateCurrentStepIdx(level, response.data.phases);
+          setCurrentStepIdx(activeStep);
+        }
+      } catch (err) {
+        console.warn("No active roadmap in database yet, chatbot will generate it.");
+      }
+    };
 
-    // Small delay to let the roadmap mount, then trigger the mascot's "journey"
-    setTimeout(() => {
-      setPrevStepIdx(currentStepIdx);
-      setCurrentStepIdx(prev => Math.min(prev + 1, 4));
-    }, 500);
+    loadBackendRoadmap();
+  }, [user]);
+
+  const handleCompleteCourse = async () => {
+    if (!selectedCourse) return;
+    setIsCourseQuizLoading(true);
+    try {
+      const etudiantId = getNumericUserId();
+      const coursId = selectedCourse.dbCourse?.id || selectedCourse.id || selectedCourse.coursId;
+      
+      // Protection si l'ID est invalide ou undefined (cours démo / mock roadmap)
+      if (!coursId || coursId === 'undefined') {
+        console.log("Mock or undefined course selected. Providing demo sandbox QCM.");
+        const mockQuestions = [
+          {
+            numero: 1,
+            question: `Quelle est la règle d'or lors de la conception d'un module pour "${selectedCourse.title || 'ce cours'}" ?`,
+            options: [
+              "A) Favoriser la modularité et le couplage faible.",
+              "B) Fusionner tout le code source dans un seul fichier.",
+              "C) Supprimer tous les commentaires et la documentation.",
+              "D) Utiliser uniquement des variables globales."
+            ]
+          },
+          {
+            numero: 2,
+            question: "Quel paradigme de programmation est le plus couramment utilisé pour structurer les applications modernes ?",
+            options: [
+              "A) La programmation orientée objet et fonctionnelle.",
+              "B) La programmation impérative non structurée.",
+              "C) L'usage intensif de goto.",
+              "D) Le codage en assembleur brut."
+            ]
+          },
+          {
+            numero: 3,
+            question: "Qu'est-ce qu'une API RESTful ?",
+            options: [
+              "A) Une architecture réseau basée sur les protocoles et méthodes HTTP standards.",
+              "B) Un outil de cryptage de disque dur de secours.",
+              "C) Un langage de programmation orienté robotique.",
+              "D) Une base de données non relationnelle."
+            ]
+          },
+          {
+            numero: 4,
+            question: "Pourquoi est-il crucial de tester son code ?",
+            options: [
+              "A) Pour garantir la robustesse, éviter les régressions et s'assurer de sa qualité.",
+              "B) Les tests sont une perte de temps facultative.",
+              "C) Pour ralentir le processus de déploiement.",
+              "D) Les tests sont uniquement faits pour impressionner les clients."
+            ]
+          },
+          {
+            numero: 5,
+            question: "Quel outil est standard pour la gestion de version de code aujourd'hui ?",
+            options: [
+              "A) Git",
+              "B) FTP brut",
+              "C) Disquette amovible",
+              "D) Google Drive partagé"
+            ]
+          }
+        ];
+
+        setCourseQuizId('mock-quiz');
+        setCourseQuizQuestions(mockQuestions);
+        setIsCourseQuizOpen(true);
+        return;
+      }
+
+      console.log(`Generating quiz for course ${coursId} and student ${etudiantId}`);
+      const response = await quizApi.terminerCours(coursId, etudiantId);
+      
+      if (response.data) {
+        setCourseQuizId(response.data.id || response.data.quizId);
+        setCourseQuizQuestions(response.data.questions);
+        setIsCourseQuizOpen(true);
+      }
+    } catch (err) {
+      console.error("Failed to generate course quiz", err);
+      alert("Erreur lors de la génération du quiz par l'IA. Veuillez réessayer.");
+    } finally {
+      setIsCourseQuizLoading(false);
+    }
+  };
+
+  const handleCourseQuizSubmit = async (answersString) => {
+    setIsCourseQuizOpen(false);
+    setIsCourseQuizLoading(true);
+    try {
+      const etudiantId = getNumericUserId();
+      // Parse answers string like "1. A) Option | 2. B) Option"
+      const reponses = answersString.split(' | ').map(item => {
+        const dotIdx = item.indexOf('.');
+        const num = parseInt(item.substring(0, dotIdx).trim());
+        const afterDot = item.substring(dotIdx + 1).trim();
+        const optionLetter = afterDot.substring(0, 1).toUpperCase();
+        return {
+          numeroQuestion: num,
+          reponseChoisie: optionLetter
+        };
+      });
+
+      if (courseQuizId === 'mock-quiz') {
+        // Offline mock validation sandbox
+        const score = reponses.filter(r => r.reponseChoisie === 'A').length;
+        const total = reponses.length;
+        const pct = (score / total) * 100.0;
+        const mockResult = {
+          quizReussi: pct >= 70.0,
+          coursTitre: selectedCourse.title || "Cours Démo",
+          scoreObtenu: score,
+          scoreMax: total,
+          pourcentage: pct,
+          feedbackGlobal: "Excellent travail ! Vous avez validé ce cours démo avec succès. Dans la version complète avec votre roadmap personnalisée, l'IA générera des questions uniques et évaluera précisément vos réponses.",
+          corrections: reponses.map((rep, idx) => ({
+            numeroQuestion: rep.numeroQuestion,
+            question: `Question ${rep.numeroQuestion} de démonstration`,
+            reponseEtudiant: rep.reponseChoisie,
+            bonneReponse: "A",
+            estCorrecte: rep.reponseChoisie === 'A',
+            explication: "Ceci est un cours démo. Dans la version complète de votre roadmap, l'IA analysera vos réponses avec précision."
+          }))
+        };
+        
+        setCourseQuizResult(mockResult);
+        setIsCourseQuizResultOpen(true);
+        setSelectedCourse(null);
+        return;
+      }
+
+      console.log(`Submitting quiz ${courseQuizId} for student ${etudiantId}`, reponses);
+      const response = await quizApi.soumettreQuiz(courseQuizId, {
+        etudiantId,
+        reponses
+      });
+
+      if (response.data) {
+        setCourseQuizResult(response.data);
+        setIsCourseQuizResultOpen(true);
+        setSelectedCourse(null); // Go back to roadmap since course is evaluated
+        
+        // Reload roadmap to sync unlocked courses and note updates
+        const roadmapRes = await roadmapApi.getFull(etudiantId);
+        if (roadmapRes.data) {
+          setRoadmapData(roadmapRes.data);
+          const level = roadmapRes.data.etudiant?.niveau || roadmapRes.data.level || 'DEBUTANT';
+          const activeStep = calculateCurrentStepIdx(level, roadmapRes.data.phases);
+          setPrevStepIdx(currentStepIdx);
+          setCurrentStepIdx(activeStep);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to submit course quiz", err);
+      alert("Erreur lors de la soumission du quiz. Veuillez réessayer.");
+    } finally {
+      setIsCourseQuizLoading(false);
+    }
   };
 
   const handleAskQuestion = (text) => {
@@ -304,6 +597,89 @@ const Dashboard = () => {
         score={resultData.score}
       />
 
+      <DynamicQuizInterface
+        questions={courseQuizQuestions}
+        isOpen={isCourseQuizOpen}
+        onClose={() => setIsCourseQuizOpen(false)}
+        onSubmit={handleCourseQuizSubmit}
+      />
+
+      {/* Course Quiz Result Screen */}
+      <AnimatePresence>
+        {isCourseQuizResultOpen && courseQuizResult && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[220] bg-background/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto text-on-surface"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="bg-surface-variant border-4 border-on-surface p-8 md:p-12 max-w-2xl w-full hard-shadow text-center flex flex-col space-y-6 select-text selection:bg-primary/30"
+            >
+              <div className={`inline-block mx-auto px-6 py-2 border-2 border-on-surface text-xs font-bold uppercase tracking-widest hard-shadow ${
+                courseQuizResult.quizReussi ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+              }`}>
+                {courseQuizResult.quizReussi ? '🎉 Cours Validé 🎉' : '⚠️ Niveau Insuffisant ⚠️'}
+              </div>
+
+              <h2 className="font-display-md text-display-md uppercase italic leading-none">
+                {courseQuizResult.coursTitre}
+              </h2>
+
+              <div className="flex flex-col items-center justify-center gap-2">
+                <p className="font-mono text-xs uppercase tracking-wider text-on-surface-variant">Votre Score</p>
+                <div className="font-display-lg text-display-lg font-black italic">
+                  {courseQuizResult.scoreObtenu} <span className="text-on-surface-variant text-4xl">/ {courseQuizResult.scoreMax}</span>
+                </div>
+                <div className="font-mono text-sm font-bold text-primary">
+                  ({Math.round(courseQuizResult.pourcentage)}%)
+                </div>
+              </div>
+
+              {/* Feedback Box */}
+              <div className="bg-primary/5 border border-primary/10 p-6 text-left relative overflow-hidden">
+                <h4 className="font-bold uppercase text-xs tracking-wider flex items-center gap-2 mb-2 text-on-surface">
+                  <span className="material-symbols-outlined text-sm text-primary">psychology</span>
+                  Analyse du Tuteur IA
+                </h4>
+                <p className="text-sm font-semibold text-on-surface-variant leading-relaxed">
+                  {courseQuizResult.feedbackGlobal}
+                </p>
+              </div>
+
+              {/* Corrections Detail Box */}
+              <div className="text-left space-y-4 max-h-60 overflow-y-auto custom-scrollbar pr-2 border-t-2 border-outline-variant pt-4">
+                <h4 className="font-bold uppercase text-xs tracking-wider mb-2">Détails des questions :</h4>
+                {courseQuizResult.corrections?.map((corr, idx) => (
+                  <div key={idx} className="p-3 bg-surface border border-outline-variant space-y-1.5">
+                    <p className="text-sm font-bold">{corr.numeroQuestion}. {corr.question}</p>
+                    <div className="flex gap-4 text-xs font-semibold">
+                      <p>Votre réponse : <span className={corr.estCorrecte ? 'text-green-500' : 'text-red-500'}>{corr.reponseEtudiant}</span></p>
+                      <p>Bonne réponse : <span className="text-green-500">{corr.bonneReponse}</span></p>
+                    </div>
+                    {corr.explication && (
+                      <p className="text-xs text-on-surface-variant italic bg-primary/5 p-2 border-l-4 border-primary">
+                        {corr.explication}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={() => setIsCourseQuizResultOpen(false)}
+                className="bg-on-surface text-surface px-8 py-4 hard-shadow font-label-md hover:bg-primary hover:text-on-primary transition-all uppercase tracking-widest border-2 border-on-surface font-black"
+              >
+                {courseQuizResult.quizReussi ? 'Continuer la formation' : 'Réessayer le cours'}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Main Content Area */}
       <div className={`flex-1 flex flex-col items-center w-full transition-all duration-700 h-full ${roadmapData ? 'max-w-4xl' : 'max-w-3xl'}`}>
         {selectedCourse ? (
@@ -312,11 +688,13 @@ const Dashboard = () => {
             onBack={() => setSelectedCourse(null)}
             onAskQuestion={handleAskQuestion}
             onComplete={handleCompleteCourse}
+            isQuizLoading={isCourseQuizLoading}
           />
         ) : roadmapData ? (
           <Roadmap
-            topic={roadmapData.topic}
-            level={roadmapData.level}
+            topic={roadmapData.domaine?.nom || roadmapData.topic}
+            level={roadmapData.etudiant?.niveau || roadmapData.level}
+            backendPhases={roadmapData.phases || roadmapData.roadmap}
             onSelectCourse={setSelectedCourse}
             currentStepIdx={currentStepIdx}
             prevStepIdx={prevStepIdx}
@@ -456,13 +834,42 @@ const Dashboard = () => {
             </motion.div>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-md custom-scrollbar pr-2">
-            <div className="bg-surface p-md rounded-2xl border border-outline-variant">
-              <p className="font-body-sm text-on-surface">Great choice! I've generated your <strong>{roadmapData.topic}</strong> roadmap. We'll start with the Foundations.</p>
-            </div>
-            <div className="bg-primary/5 p-md rounded-2xl border border-primary/20">
-              <p className="font-body-sm text-on-surface-variant italic">Tip: You can ask me to explain any step or give you exercises!</p>
-            </div>
+          <div className="flex-1 overflow-y-auto space-y-sm custom-scrollbar pr-1 py-1" style={{ maxHeight: 'calc(100vh - 380px)' }}>
+            {messages.length === 0 ? (
+              <>
+                <div className="bg-surface p-md rounded-2xl border border-outline-variant text-left mb-2">
+                  <p className="font-body-sm text-on-surface">Great choice! I've generated your <strong>{roadmapData.topic}</strong> roadmap. We'll start with the Foundations.</p>
+                </div>
+                <div className="bg-primary/5 p-md rounded-2xl border border-primary/20 text-left">
+                  <p className="font-body-sm text-on-surface-variant italic">Tip: You can ask me to explain any step, give you exercises, or select text in a course and ask me questions!</p>
+                </div>
+              </>
+            ) : (
+              messages.map((msg, i) => (
+                <div key={i} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} mb-3`}>
+                  <span className="text-[9px] opacity-65 mb-0.5 px-1 uppercase tracking-wider font-bold">
+                    {msg.role === 'user' ? 'Vous' : 'Tuteur IA'}
+                  </span>
+                  <div className={`p-sm rounded-xl text-left font-body-sm max-w-[90%] leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'bg-primary text-on-primary rounded-tr-none border border-on-surface hard-shadow-xs'
+                      : 'bg-surface border border-outline-variant text-on-surface rounded-tl-none'
+                  }`}>
+                    <p className="whitespace-pre-wrap">{renderSidebarMessage(msg.content)}</p>
+                  </div>
+                </div>
+              ))
+            )}
+            {isLoading && (
+              <div className="flex justify-start mb-3">
+                <div className="bg-surface border border-outline-variant p-sm rounded-xl rounded-bl-none flex gap-1">
+                  <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 bg-on-surface rounded-full" />
+                  <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 bg-on-surface rounded-full" />
+                  <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 bg-on-surface rounded-full" />
+                </div>
+              </div>
+            )}
+            <div ref={sidebarChatEndRef} />
           </div>
 
           <form onSubmit={handleSubmit} className="mt-lg relative">

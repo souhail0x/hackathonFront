@@ -10,6 +10,7 @@ import Progress from './pages/Progress';
 import Leaderboard from './pages/Leaderboard';
 import UserProfile from './pages/UserProfile';
 import MyProfile from './pages/MyProfile';
+import MyLearnings from './pages/MyLearnings';
 import AIChatbot from './components/AIChatbot';
 
 function AppContent() {
@@ -59,10 +60,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <Layout>
-                <div className="p-xl text-center">
-                  <h1 className="font-headline-md">My Learning</h1>
-                  <p className="text-on-surface-variant">Your enrolled courses will appear here.</p>
-                </div>
+                <MyLearnings />
               </Layout>
             </ProtectedRoute>
           }

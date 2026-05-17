@@ -17,15 +17,21 @@ const EvaluationResultScreen = ({ isOpen, level, score }) => {
 
   // Curated premium level styling matching site's palette
   const getLevelStyle = (lvl = '') => {
-    const l = lvl.toLowerCase();
-    if (l.includes('débutant') || l.includes('begin')) {
+    const l = lvl.toLowerCase()
+      .replace(/[éèêë]/g, 'e')
+      .replace(/[àâä]/g, 'a')
+      .replace(/[îï]/g, 'i')
+      .replace(/[ôö]/g, 'o')
+      .replace(/[ûüù]/g, 'u');
+      
+    if (l.includes('debutant') || l.includes('begin')) {
       return {
         bg: 'bg-primary/10 border-2 border-primary',
         text: 'text-primary',
         label: 'DÉBUTANT'
       };
     }
-    if (l.includes('interméd') || l.includes('intermed')) {
+    if (l.includes('intermed')) {
       return {
         bg: 'bg-secondary/10 border-2 border-secondary',
         text: 'text-secondary',

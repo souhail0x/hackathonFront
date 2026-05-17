@@ -2,37 +2,48 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import tutorIcon from '../assets/tutor_icon.png';
 
-const Roadmap = ({ topic, level, onSelectCourse, currentStepIdx, prevStepIdx }) => {
-  // Define phases and their steps (expanded curriculum)
-  const phases = [
-    {
-      title: 'Phase 1: Foundations',
-      steps: [
-        { title: 'Syntax Basics', desc: 'Variables, loops, and basic logic.' },
-        { title: 'Data Types', desc: 'Deep dive into strings, numbers and booleans.' },
-        { title: 'Functions', desc: 'Declarations, expressions and scope.' },
-        { title: 'Environment', desc: 'Setup your dev tools and IDE.' }
-      ]
-    },
-    {
-      title: 'Phase 2: Core Mastery',
-      steps: [
-        { title: 'Arrays & Objects', desc: 'Mastering data manipulation.' },
-        { title: 'The DOM', desc: 'Interacting with web page elements.' },
-        { title: 'Events', desc: 'Handling user interactions.' },
-        { title: 'Asynchronous JS', desc: 'Promises, Async/Await, and APIs.' }
-      ]
-    },
-    {
-      title: 'Phase 3: Advanced Systems',
-      steps: [
-        { title: 'State Management', desc: 'Handling complex app data.' },
-        { title: 'Testing', desc: 'Unit testing and debugging patterns.' },
-        { title: 'Architecture', desc: 'Design patterns and clean code.' },
-        { title: 'Capstone Project', desc: 'Build and deploy a real-world app.' }
-      ]
-    }
-  ];
+const Roadmap = ({ topic, level, onSelectCourse, currentStepIdx, prevStepIdx, backendPhases }) => {
+  // Use backend phases if provided, otherwise fallback to mock phases
+  const phases = backendPhases && backendPhases.length > 0
+    ? backendPhases.map((p, pIdx) => ({
+        title: p.titre || `Phase ${p.ordrePhase || (pIdx + 1)}`,
+        steps: (p.cours || []).map((c, cIdx) => ({
+          title: c.titre,
+          desc: c.contenuGenere 
+            ? "Cours généré avec succès ! Cliquez pour le lire." 
+            : "Contenu non généré. Cliquez pour lancer la génération de ce cours par l'IA !",
+          dbCourse: c
+        }))
+      }))
+    : [
+        {
+          title: 'Phase 1: Foundations',
+          steps: [
+            { title: 'Syntax Basics', desc: 'Variables, loops, and basic logic.' },
+            { title: 'Data Types', desc: 'Deep dive into strings, numbers and booleans.' },
+            { title: 'Functions', desc: 'Declarations, expressions and scope.' },
+            { title: 'Environment', desc: 'Setup your dev tools and IDE.' }
+          ]
+        },
+        {
+          title: 'Phase 2: Core Mastery',
+          steps: [
+            { title: 'Arrays & Objects', desc: 'Mastering data manipulation.' },
+            { title: 'The DOM', desc: 'Interacting with web page elements.' },
+            { title: 'Events', desc: 'Handling user interactions.' },
+            { title: 'Asynchronous JS', desc: 'Promises, Async/Await, and APIs.' }
+          ]
+        },
+        {
+          title: 'Phase 3: Advanced Systems',
+          steps: [
+            { title: 'State Management', desc: 'Handling complex app data.' },
+            { title: 'Testing', desc: 'Unit testing and debugging patterns.' },
+            { title: 'Architecture', desc: 'Design patterns and clean code.' },
+            { title: 'Capstone Project', desc: 'Build and deploy a real-world app.' }
+          ]
+        }
+      ];
 
   // Calculate cumulative steps to handle dynamic locking
   const phaseStepCounts = phases.map(p => p.steps.length);
@@ -50,7 +61,7 @@ const Roadmap = ({ topic, level, onSelectCourse, currentStepIdx, prevStepIdx }) 
         overallIndex: overallIndex,
         status: overallIndex < currentStepIdx ? 'completed' :
           overallIndex === currentStepIdx ? 'current' : 'upcoming',
-        isLocked: pIdx > 0 && currentStepIdx < getPhaseStartIndex(pIdx)
+        isLocked: overallIndex > currentStepIdx
       };
     });
   });
